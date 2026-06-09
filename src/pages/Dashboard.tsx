@@ -3,14 +3,23 @@ import { Plus, History, Refrigerator, CheckSquare, Square, Utensils, Package, X 
 import { useFoodStore } from '@/store/useFoodStore';
 import { getRemainingDays } from '@/utils/dateUtils';
 import { getStatus } from '@/utils/statusUtils';
-import { FilterType, FoodItem } from '@/types';
+import { FilterType, FoodItem, ArchiveReason } from '@/types';
 import FoodCard from '@/components/FoodCard';
 import FilterTabs from '@/components/FilterTabs';
 import StatsHeader from '@/components/StatsHeader';
 import AddFoodModal from '@/components/AddFoodModal';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface DashboardProps {
   onNavigate: (page: string) => void;
+}
+
+interface ConfirmConfig {
+  isOpen: boolean;
+  title: string;
+  message: string;
+  type: 'danger' | 'warning' | 'info';
+  reason: ArchiveReason | null;
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
@@ -20,6 +29,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
   const [editingFood, setEditingFood] = useState<FoodItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBatchMode, setIsBatchMode] = useState(false);
+  const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig>({
+    isOpen: false,
+    title: '',
+    message: '',
+    type: 'warning',
+    reason: null,
+  });
 
   const activeFoods = getActiveFoods();
   const stats = getStats();
@@ -82,21 +98,37 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
   const handleBatchEaten = useCallback(() => {
     if (selectedIds.size === 0) return;
-    if (window.confirm(`确定将选中的 ${selectedIds.size} 样食材标记为已吃完？`)) {
-      archiveFoods(Array.from(selectedIds), 'eaten');
-      setSelectedIds(new Set());
-      setIsBatchMode(false);
-    }
-  }, [selectedIds, archiveFoods]);
+    setConfirmConfig({
+      isOpen: true,
+      title: '确认批量吃完',
+      message: `确定将选中的 ${selectedIds.size} 样食材标记为已吃完？`,
+      type: 'warning',
+      reason: 'eaten',
+    });
+  }, [selectedIds]);
 
   const handleBatchDiscarded = useCallback(() => {
     if (selectedIds.size === 0) return;
-    if (window.confirm(`确定将选中的 ${selectedIds.size} 样食材标记为已丢弃？`)) {
-      archiveFoods(Array.from(selectedIds), 'discarded');
-      setSelectedIds(new Set());
-      setIsBatchMode(false);
-    }
-  }, [selectedIds, archiveFoods]);
+    setConfirmConfig({
+      isOpen: true,
+      title: '确认批量丢弃',
+      message: `确定将选中的 ${selectedIds.size} 样食材标记为已丢弃？`,
+      type: 'danger',
+      reason: 'discarded',
+    });
+  }, [selectedIds]);
+
+  const handleConfirmAction = useCallback(() => {
+    if (!confirmConfig.reason) return;
+    archiveFoods(Array.from(selectedIds), confirmConfig.reason);
+    setSelectedIds(new Set());
+    setIsBatchMode(false);
+    setConfirmConfig(prev => ({ ...prev, isOpen: false, reason: null }));
+  }, [confirmConfig.reason, selectedIds, archiveFoods]);
+
+  const handleCancelAction = useCallback(() => {
+    setConfirmConfig(prev => ({ ...prev, isOpen: false, reason: null }));
+  }, []);
 
   const exitBatchMode = useCallback(() => {
     setIsBatchMode(false);
@@ -124,6 +156,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 <button
                   onClick={() => setIsBatchMode(true)}
                   className="flex items-center gap-2 px-4 py-2 bg-white/20 hover:bg-white/30 rounded-xl transition-colors"
+                  data-testid="batch-mode-btn"
                 >
                   <CheckSquare size={18} />
                   <span className="hidden sm:inline">批量管理</span>
@@ -161,11 +194,12 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         <StatsHeader stats={stats} />
 
         {isBatchMode && filteredFoods.length > 0 && (
-          <div className="bg-white rounded-2xl shadow-md p-4 mb-6 flex items-center justify-between flex-wrap gap-3">
+          <div className="bg-white rounded-2xl shadow-md p-4 mb-6 flex items-center justify-between flex-wrap gap-3" data-testid="batch-toolbar">
             <div className="flex items-center gap-3">
               <button
                 onClick={toggleSelectAll}
                 className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors"
+                data-testid="select-all-btn"
               >
                 {allFilteredSelected ? (
                   <CheckSquare size={20} className="text-green-600" />
@@ -178,7 +212,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   {allFilteredSelected ? '取消全选' : '全选当前'}
                 </span>
               </button>
-              <span className="text-sm text-gray-500">
+              <span className="text-sm text-gray-500" data-testid="selected-count">
                 已选 <span className="font-bold text-green-600">{selectedIds.size}</span> / {filteredFoods.length} 项
               </span>
             </div>
@@ -187,6 +221,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 onClick={handleBatchEaten}
                 disabled={selectedIds.size === 0}
                 className="flex items-center gap-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl transition-colors"
+                data-testid="batch-eaten-btn"
               >
                 <Utensils size={16} />
                 批量吃完
@@ -195,6 +230,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 onClick={handleBatchDiscarded}
                 disabled={selectedIds.size === 0}
                 className="flex items-center gap-1 px-4 py-2 bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl transition-colors"
+                data-testid="batch-discarded-btn"
               >
                 <Package size={16} />
                 批量丢弃
@@ -202,6 +238,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               <button
                 onClick={exitBatchMode}
                 className="flex items-center gap-1 px-3 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 text-sm font-medium rounded-xl transition-colors"
+                data-testid="exit-batch-btn"
               >
                 <X size={16} />
                 取消
@@ -259,6 +296,17 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
         isOpen={isModalOpen}
         onClose={handleCloseModal}
         editFood={editingFood}
+      />
+
+      <ConfirmModal
+        isOpen={confirmConfig.isOpen}
+        title={confirmConfig.title}
+        message={confirmConfig.message}
+        type={confirmConfig.type}
+        confirmText="确定"
+        cancelText="取消"
+        onConfirm={handleConfirmAction}
+        onCancel={handleCancelAction}
       />
     </div>
   );

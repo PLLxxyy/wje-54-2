@@ -71,6 +71,7 @@ export default function FoodCard({
         opacity: 0,
         animation: `fadeInUp 0.5s ease forwards ${index * 0.05}s`,
       }}
+      data-testid={`food-card-${food.id}`}
     >
       {isBatchMode && (
         <div className="absolute top-3 left-3 z-10">
