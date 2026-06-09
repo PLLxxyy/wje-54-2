@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { Plus, History, Refrigerator } from 'lucide-react';
+import { useState, useMemo, useCallback } from 'react';
+import { Plus, History, Refrigerator, CheckSquare, Square, Utensils, Package, X } from 'lucide-react';
 import { useFoodStore } from '@/store/useFoodStore';
 import { getRemainingDays } from '@/utils/dateUtils';
 import { getStatus } from '@/utils/statusUtils';
@@ -14,10 +14,12 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
-  const { getActiveFoods, getStats } = useFoodStore();
+  const { getActiveFoods, getStats, archiveFoods } = useFoodStore();
   const [activeFilter, setActiveFilter] = useState<FilterType>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingFood, setEditingFood] = useState<FoodItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isBatchMode, setIsBatchMode] = useState(false);
 
   const activeFoods = getActiveFoods();
   const stats = getStats();
@@ -29,6 +31,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       return getStatus(remainingDays) === activeFilter;
     });
   }, [activeFoods, activeFilter]);
+
+  const filteredFoodIds = useMemo(() => {
+    return filteredFoods.map(f => f.id);
+  }, [filteredFoods]);
+
+  const allFilteredSelected = filteredFoodIds.length > 0 && filteredFoodIds.every(id => selectedIds.has(id));
+  const someFilteredSelected = filteredFoodIds.some(id => selectedIds.has(id));
 
   const handleAddClick = () => {
     setEditingFood(null);
@@ -44,6 +53,55 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     setIsModalOpen(false);
     setEditingFood(null);
   };
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleSelectAll = useCallback(() => {
+    setSelectedIds(prev => {
+      if (allFilteredSelected) {
+        const next = new Set(prev);
+        filteredFoodIds.forEach(id => next.delete(id));
+        return next;
+      } else {
+        const next = new Set(prev);
+        filteredFoodIds.forEach(id => next.add(id));
+        return next;
+      }
+    });
+  }, [allFilteredSelected, filteredFoodIds]);
+
+  const handleBatchEaten = useCallback(() => {
+    if (selectedIds.size === 0) return;
+    if (window.confirm(`确定将选中的 ${selectedIds.size} 样食材标记为已吃完？`)) {
+      archiveFoods(Array.from(selectedIds), 'eaten');
+      setSelectedIds(new Set());
+      setIsBatchMode(false);
+    }
+  }, [selectedIds, archiveFoods]);
+
+  const handleBatchDiscarded = useCallback(() => {
+    if (selectedIds.size === 0) return;
+    if (window.confirm(`确定将选中的 ${selectedIds.size} 样食材标记为已丢弃？`)) {
+      archiveFoods(Array.from(selectedIds), 'discarded');
+      setSelectedIds(new Set());
+      setIsBatchMode(false);
+    }
+  }, [selectedIds, archiveFoods]);
+
+  const exitBatchMode = useCallback(() => {
+    setIsBatchMode(false);
+    setSelectedIds(new Set());
+  }, []);
 
   const urgentCount = stats.danger + stats.expired;
 
@@ -62,6 +120,15 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              {!isBatchMode && activeFoods.length > 0 && (
+                <button
+                  onClick={() => setIsBatchMode(true)}
+                  className="flex items-center gap-2 px-4 py-2 bg-white/20 hover:bg-white/30 rounded-xl transition-colors"
+                >
+                  <CheckSquare size={18} />
+                  <span className="hidden sm:inline">批量管理</span>
+                </button>
+              )}
               <button
                 onClick={() => onNavigate('history')}
                 className="flex items-center gap-2 px-4 py-2 bg-white/20 hover:bg-white/30 rounded-xl transition-colors"
@@ -92,6 +159,56 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
       <main className="max-w-5xl mx-auto px-4 py-6">
         <StatsHeader stats={stats} />
+
+        {isBatchMode && filteredFoods.length > 0 && (
+          <div className="bg-white rounded-2xl shadow-md p-4 mb-6 flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={toggleSelectAll}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors"
+              >
+                {allFilteredSelected ? (
+                  <CheckSquare size={20} className="text-green-600" />
+                ) : someFilteredSelected ? (
+                  <CheckSquare size={20} className="text-green-400" />
+                ) : (
+                  <Square size={20} className="text-gray-400" />
+                )}
+                <span className="text-sm font-medium text-gray-700">
+                  {allFilteredSelected ? '取消全选' : '全选当前'}
+                </span>
+              </button>
+              <span className="text-sm text-gray-500">
+                已选 <span className="font-bold text-green-600">{selectedIds.size}</span> / {filteredFoods.length} 项
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleBatchEaten}
+                disabled={selectedIds.size === 0}
+                className="flex items-center gap-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl transition-colors"
+              >
+                <Utensils size={16} />
+                批量吃完
+              </button>
+              <button
+                onClick={handleBatchDiscarded}
+                disabled={selectedIds.size === 0}
+                className="flex items-center gap-1 px-4 py-2 bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl transition-colors"
+              >
+                <Package size={16} />
+                批量丢弃
+              </button>
+              <button
+                onClick={exitBatchMode}
+                className="flex items-center gap-1 px-3 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 text-sm font-medium rounded-xl transition-colors"
+              >
+                <X size={16} />
+                取消
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="mb-6">
           <FilterTabs
@@ -129,6 +246,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 food={food}
                 onEdit={handleEditClick}
                 index={index}
+                isBatchMode={isBatchMode}
+                isSelected={selectedIds.has(food.id)}
+                onToggleSelect={toggleSelect}
               />
             ))}
           </div>

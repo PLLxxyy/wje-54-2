@@ -10,15 +10,25 @@ import {
 } from '@/utils/statusUtils';
 import { locationNames } from '@/utils/foodPresets';
 import { useFoodStore } from '@/store/useFoodStore';
-import { Trash2, Edit3, Utensils, Package } from 'lucide-react';
+import { Trash2, Edit3, Utensils, Package, CheckSquare, Square } from 'lucide-react';
 
 interface FoodCardProps {
   food: FoodItem;
   onEdit: (food: FoodItem) => void;
   index: number;
+  isBatchMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (id: string) => void;
 }
 
-export default function FoodCard({ food, onEdit, index }: FoodCardProps) {
+export default function FoodCard({ 
+  food, 
+  onEdit, 
+  index, 
+  isBatchMode = false, 
+  isSelected = false,
+  onToggleSelect 
+}: FoodCardProps) {
   const { archiveFood, deleteFood } = useFoodStore();
   const remainingDays = getRemainingDays(food.purchaseDate, food.shelfLifeDays);
   const status = getStatus(remainingDays);
@@ -39,19 +49,38 @@ export default function FoodCard({ food, onEdit, index }: FoodCardProps) {
     }
   };
 
+  const handleCardClick = (e: React.MouseEvent) => {
+    if (isBatchMode && onToggleSelect) {
+      e.preventDefault();
+      onToggleSelect(food.id);
+    }
+  };
+
   return (
     <div
+      onClick={handleCardClick}
       className={`relative overflow-hidden rounded-2xl border-l-4 ${getStatusBorderColor(
         status
-      )} ${getStatusLightBgColor(status)} transition-all duration-300 hover:shadow-lg hover:-translate-y-1 ${
-        isUrgent ? 'animate-pulse-slow' : ''
-      }`}
+      )} ${getStatusLightBgColor(status)} transition-all duration-300 hover:shadow-lg ${
+        !isBatchMode ? 'hover:-translate-y-1' : ''
+      } ${isSelected ? 'ring-2 ring-green-500 ring-offset-2' : ''} ${
+        isBatchMode ? 'cursor-pointer' : ''
+      } ${isUrgent && !isBatchMode ? 'animate-pulse-slow' : ''}`}
       style={{
         animationDelay: `${index * 0.05}s`,
         opacity: 0,
         animation: `fadeInUp 0.5s ease forwards ${index * 0.05}s`,
       }}
     >
+      {isBatchMode && (
+        <div className="absolute top-3 left-3 z-10">
+          {isSelected ? (
+            <CheckSquare size={24} className="text-green-600 bg-white rounded" />
+          ) : (
+            <Square size={24} className="text-gray-400 bg-white/80 rounded" />
+          )}
+        </div>
+      )}
       {isTodayExpiring(remainingDays) && (
         <div className="absolute top-0 right-0 bg-red-500 text-white text-xs font-bold px-3 py-1 rounded-bl-xl">
           ⚠️ 今天到期
@@ -137,36 +166,38 @@ export default function FoodCard({ food, onEdit, index }: FoodCardProps) {
           </div>
         </div>
 
-        <div className="flex gap-2 mt-4 pt-4 border-t border-gray-200/50">
-          <button
-            onClick={handleArchiveEaten}
-            className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-green-500 hover:bg-green-600 text-white text-sm font-medium rounded-xl transition-colors transition-transform hover:scale-105 active:scale-95"
-          >
-            <Utensils size={16} />
-            吃完了
-          </button>
-          <button
-            onClick={handleArchiveDiscarded}
-            className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium rounded-xl transition-colors transition-transform hover:scale-105 active:scale-95"
-          >
-            <Package size={16} />
-            丢弃
-          </button>
-          <button
-            onClick={() => onEdit(food)}
-            className="px-3 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-colors transition-transform hover:scale-105 active:scale-95"
-            title="编辑"
-          >
-            <Edit3 size={16} />
-          </button>
-          <button
-            onClick={handleDelete}
-            className="px-3 py-2 bg-gray-400 hover:bg-red-500 text-white rounded-xl transition-colors transition-transform hover:scale-105 active:scale-95"
-            title="删除"
-          >
-            <Trash2 size={16} />
-          </button>
-        </div>
+        {!isBatchMode && (
+          <div className="flex gap-2 mt-4 pt-4 border-t border-gray-200/50">
+            <button
+              onClick={handleArchiveEaten}
+              className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-green-500 hover:bg-green-600 text-white text-sm font-medium rounded-xl transition-colors transition-transform hover:scale-105 active:scale-95"
+            >
+              <Utensils size={16} />
+              吃完了
+            </button>
+            <button
+              onClick={handleArchiveDiscarded}
+              className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium rounded-xl transition-colors transition-transform hover:scale-105 active:scale-95"
+            >
+              <Package size={16} />
+              丢弃
+            </button>
+            <button
+              onClick={(e) => { e.stopPropagation(); onEdit(food); }}
+              className="px-3 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-colors transition-transform hover:scale-105 active:scale-95"
+              title="编辑"
+            >
+              <Edit3 size={16} />
+            </button>
+            <button
+              onClick={(e) => { e.stopPropagation(); handleDelete(); }}
+              className="px-3 py-2 bg-gray-400 hover:bg-red-500 text-white rounded-xl transition-colors transition-transform hover:scale-105 active:scale-95"
+              title="删除"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

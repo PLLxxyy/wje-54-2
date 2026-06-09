@@ -10,6 +10,7 @@ interface FoodStore {
   updateFood: (id: string, updates: Partial<FoodItem>) => void;
   deleteFood: (id: string) => void;
   archiveFood: (id: string, reason: ArchiveReason) => void;
+  archiveFoods: (ids: string[], reason: ArchiveReason) => void;
   restoreFood: (id: string) => void;
   clearArchived: () => void;
   getActiveFoods: () => FoodItem[];
@@ -68,6 +69,21 @@ export const useFoodStore = create<FoodStore>()(
         set((state) => ({
           foods: state.foods.map((food) =>
             food.id === id
+              ? {
+                  ...food,
+                  isArchived: true,
+                  archiveReason: reason,
+                  archivedAt: new Date().toISOString(),
+                }
+              : food
+          ),
+        }));
+      },
+      
+      archiveFoods: (ids, reason) => {
+        set((state) => ({
+          foods: state.foods.map((food) =>
+            ids.includes(food.id)
               ? {
                   ...food,
                   isArchived: true,

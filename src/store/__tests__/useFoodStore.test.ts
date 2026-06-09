@@ -184,6 +184,82 @@ describe('状态管理Store - 吃完/丢弃进入历史', () => {
     expect(getFoodsByStatus('danger')).toHaveLength(1);
     expect(getFoodsByStatus('expired')).toHaveLength(0);
   });
+
+  it('批量标记多个食材为已吃完', () => {
+    const { addFood, archiveFoods, getActiveFoods, getArchivedFoods } = useFoodStore.getState();
+
+    addFood(createTestFoodData('食材A', '2026-06-01', 7));
+    addFood(createTestFoodData('食材B', '2026-06-01', 14));
+    addFood(createTestFoodData('食材C', '2026-06-01', 30));
+
+    const foods = useFoodStore.getState().foods;
+    expect(foods).toHaveLength(3);
+
+    archiveFoods([foods[0].id, foods[2].id], 'eaten');
+
+    const activeFoods = getActiveFoods();
+    expect(activeFoods).toHaveLength(1);
+    expect(activeFoods[0].name).toBe('食材B');
+
+    const archivedFoods = getArchivedFoods();
+    expect(archivedFoods).toHaveLength(2);
+    expect(archivedFoods.every(f => f.archiveReason === 'eaten')).toBe(true);
+    expect(archivedFoods.every(f => f.archivedAt)).toBe(true);
+  });
+
+  it('批量标记多个食材为已丢弃', () => {
+    const { addFood, archiveFoods, getActiveFoods, getArchivedFoods } = useFoodStore.getState();
+
+    addFood(createTestFoodData('过期A', '2026-05-20', 7));
+    addFood(createTestFoodData('过期B', '2026-05-15', 7));
+    addFood(createTestFoodData('新鲜', '2026-06-05', 14));
+
+    const foods = useFoodStore.getState().foods;
+    archiveFoods([foods[0].id, foods[1].id], 'discarded');
+
+    expect(getActiveFoods()).toHaveLength(1);
+    expect(getActiveFoods()[0].name).toBe('新鲜');
+
+    const archivedFoods = getArchivedFoods();
+    expect(archivedFoods).toHaveLength(2);
+    expect(archivedFoods.every(f => f.archiveReason === 'discarded')).toBe(true);
+  });
+
+  it('批量归档空数组不应有任何变化', () => {
+    const { addFood, archiveFoods, getActiveFoods } = useFoodStore.getState();
+
+    addFood(createTestFoodData('测试', '2026-06-01', 7));
+    const initialActive = getActiveFoods();
+    expect(initialActive).toHaveLength(1);
+
+    archiveFoods([], 'eaten');
+
+    const afterActive = getActiveFoods();
+    expect(afterActive).toHaveLength(1);
+    expect(afterActive[0].isArchived).toBe(false);
+  });
+
+  it('批量归档操作应同步到localStorage', () => {
+    const { addFood, archiveFoods } = useFoodStore.getState();
+
+    addFood(createTestFoodData('批量A', '2026-06-01', 7));
+    addFood(createTestFoodData('批量B', '2026-06-01', 14));
+    addFood(createTestFoodData('批量C', '2026-06-01', 30));
+
+    const foods = useFoodStore.getState().foods;
+    archiveFoods([foods[0].id, foods[1].id], 'eaten');
+
+    const storedData = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+    const storedFoods = storedData.state.foods;
+    
+    expect(storedFoods).toHaveLength(3);
+    expect(storedFoods[0].isArchived).toBe(true);
+    expect(storedFoods[0].archiveReason).toBe('eaten');
+    expect(storedFoods[1].isArchived).toBe(true);
+    expect(storedFoods[1].archiveReason).toBe('eaten');
+    expect(storedFoods[2].isArchived).toBe(false);
+    expect(storedFoods[2].archiveReason).toBeUndefined();
+  });
 });
 
 describe('状态管理Store - 本地持久化读写', () => {
